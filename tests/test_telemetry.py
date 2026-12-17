@@ -152,7 +152,7 @@ class TracingTests(unittest.TestCase):
     def test_metric_labels_low_cardinality(self):
         for name, points in self.metrics.points().items():
             for attrs, _, _ in points:
-                self.assertTrue(set(attrs) <= {"service", "status", "city", "reason"}, (name, attrs))
+                self.assertTrue(set(attrs) <= {"service", "status", "city", "reason", "outcome", "scenario"}, (name, attrs))
 
     def test_status_reported(self):
         self.assertTrue(self.status["traces"].startswith("enabled"))

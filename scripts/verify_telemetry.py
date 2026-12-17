@@ -24,6 +24,13 @@ QUERIES = [
     "sum by (service) (santa_service_duration_seconds_count)",
     "sum by (service) (santa_service_duration_seconds_sum)",
     "sum by (city) (santa_gifts_delivered_total)",
+    "sum by (reason) (santa_gifts_failed_total)",
+    "sum(santa_delivery_retries_total)",
+    "sum by (reason) (santa_delivery_retries_total)",
+    "sum by (outcome) (santa_gifts_retried_total)",
+    "sum by (service, reason) (santa_service_failures_total)",
+    "sum by (service, reason) (santa_chaos_injections_total)",
+    "sum by (scenario, status) (santa_missions_total)",
     'up{job="santa-agent"}',
 ]
 
@@ -91,7 +98,8 @@ def dur_ms(s):
 roots = [s for s in spans.values() if not s.get("parentSpanId") or s["parentSpanId"] not in spans]
 print("\nhierarchy (first gift shown):")
 for root in roots:
-    print(f"{root['name']}  {dur_ms(root):.3f} ms  planned={attrs(root).get('mission.gifts_planned')}")
+    print(f"{root['name']}  {dur_ms(root):.3f} ms  planned={attrs(root).get('mission.gifts_planned')}  "
+          f"scenario={attrs(root).get('chaos.scenario')}")
     gifts = sorted(children.get(root["spanId"], []), key=lambda s: int(s["startTimeUnixNano"]))
     for g in gifts[:1]:
         a = attrs(g)
@@ -104,8 +112,37 @@ for root in roots:
 ok = (
     counts.get("santa.mission") == 1
     and counts.get("gift.process") == 12
-    and all(counts.get(n) == 12 for n in ("inventory.check", "weather.check", "delivery.execute"))
-    and all(len(children.get(g["spanId"], [])) == 3 for g in children.get(roots[0]["spanId"], []))
+    and all(counts.get(n) == 12 for n in ("inventory.check", "weather.check"))
+    and counts.get("delivery.execute", 0) >= 12
+    and all(
+        {c["name"] for c in children.get(g["spanId"], [])} == {"inventory.check", "weather.check", "delivery.execute"}
+        for g in children.get(roots[0]["spanId"], [])
+    )
 )
+
+
+def is_error(s):
+    return s.get("status", {}).get("code") in (2, "STATUS_CODE_ERROR")
+
+
+failed = [s for s in spans.values() if is_error(s) and s["name"] != "santa.mission"]
+if failed:
+    print(f"\nerror spans: {len(failed)}")
+    gifts = sorted(children.get(roots[0]["spanId"], []), key=lambda s: int(s["startTimeUnixNano"]))
+    for g in gifts:
+        a = attrs(g)
+        kids = sorted(children.get(g["spanId"], []), key=lambda s: int(s["startTimeUnixNano"]))
+        if not (is_error(g) or int(a.get("gift.retries", 0))):
+            continue
+        print(f"  {g['name']} gift.id={a.get('gift.id')} city={a.get('gift.city')} status={a.get('gift.status')} "
+              f"retries={a.get('gift.retries')} reason={a.get('gift.failure_reason', '-')} "
+              f"{'ERROR' if is_error(g) else 'OK'}")
+        for c in kids:
+            ca = attrs(c)
+            label = f" attempt={ca['delivery.attempt']}" if "delivery.attempt" in ca else ""
+            print(f"    ├── {c['name']}{label}  {dur_ms(c):.1f} ms  "
+                  f"{'ERROR ' + str(ca.get('failure.reason')) if is_error(c) else 'OK'}"
+                  f"{'  chaos=' + str(ca['chaos.effects']) if 'chaos.effects' in ca else ''}")
+
 print("\nhierarchy complete:", ok)
 sys.exit(0 if ok else 1)

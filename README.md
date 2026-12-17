@@ -10,7 +10,8 @@ The agent workload runs isolated in the sandbox, and the observability stack
 The Santa mission is written in plain Python. It calls simulated inventory,
 weather and delivery services and exports traces and metrics over
 OpenTelemetry. Business behavior is deterministic: results depend only on the
-data files.
+data files and the selected chaos scenario, which can inject failures,
+retries and latency on demand.
 
 ```text
 Docker Sandbox (microVM)                Host (Docker Compose)
@@ -65,6 +66,11 @@ cp .env.example .env
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://host.docker.internal:4318` | OTLP/HTTP collector endpoint, as seen from the sandbox |
 | `OTEL_SERVICE_NAME` | `santa-agent` | `service.name` of the exported telemetry |
 | `SANTA_OTLP_TIMEOUT_SECONDS` | `5` | Export timeout (optional) |
+| `SANTA_CHAOS_MODE` | `off` | Chaos mode: `off`, `weather`, `inventory`, `delivery`, `latency`, `rate-limit`, `mixed` |
+| `SANTA_CHAOS_SCENARIO` | | Chaos scenario name (overrides the mode) |
+| `SANTA_CHAOS_FILE` | `data/chaos_scenarios.json` | Scenario definitions (optional) |
+| `SANTA_MAX_RETRIES` | scenario, else `2` | Retries for retryable delivery failures |
+| `SANTA_RETRY_DELAY_MS` | scenario, else `100` | Delay between retries |
 
 Data file paths are relative to the repository root and must live inside it
 (only the repository is mounted into the sandbox). If `.env` is missing, the
@@ -173,11 +179,9 @@ Sample output (abridged):
 Gifts planned: 12
 
 🎁 GIFT-001 → Austin → LEGO Set (for Emma, high)
-
   📦 Inventory: available
-  🌤  Weather: Clear
+  🌤 Weather: Clear
   🚚 Delivery: delivered
-
 ✅ GIFT-001 delivered
 
 ...
@@ -192,7 +196,8 @@ Success Rate:      100%
 Inventory Checks:  12
 Weather Checks:    12
 Delivery Attempts: 12
-Mission Duration:  3.2 ms
+Retries:           0
+Mission Duration:  3.4 ms
 
 Observability:
   Traces:  enabled → http://host.docker.internal:4318
@@ -230,6 +235,129 @@ Sample requests live in [`data/gifts.json`](data/gifts.json). Each entry has:
 `priority` is `high`, `normal` (default) or `low`. To use your own list, point
 `SANTA_GIFTS_FILE` in `.env` at a file inside the repository.
 
+## Chaos scenarios
+
+Chaos is **off by default**. A scenario adds deterministic failures, retries
+and latency, with no randomness, so every run of a scenario produces the same
+result.
+
+```bash
+./scripts/run_santa.sh                             # normal mode: 12 delivered, 0 failed
+./scripts/run_santa.sh --list-scenarios            # list scenarios
+./scripts/run_santa.sh --scenario christmas-chaos  # run a scenario
+```
+
+You can also set `SANTA_CHAOS_SCENARIO=<name>` or a `SANTA_CHAOS_MODE` in
+`.env`. `--scenario` takes precedence.
+
+| Scenario | `SANTA_CHAOS_MODE` | What happens | Result |
+| -------- | ------------------ | ------------ | ------ |
+| `happy-path` | `off` | No chaos | 12 delivered, 0 failed |
+| `snowstorm` | `weather` | Chicago weather is a Snowstorm (unsafe) all night | 9 / 3 failed `unsafe_weather` |
+| `toy-shortage` | `inventory` | Drones and Guitars out of stock | 10 / 2 failed `inventory_unavailable` |
+| `delivery-outage` | `delivery` | Dallas delivery returns `service_unavailable` on every attempt | 9 / 3 failed, 6 retries |
+| `rate-limit` | `rate-limit` | Houston delivery is `rate_limited` on the first 2 attempts | 12 / 0 failed, 6 retries |
+| `slow-services` | `latency` | Inventory +100 ms, Chicago weather +500 ms, GIFT-001 delivery +1000 ms | 12 / 0 failed, slower |
+| `christmas-chaos` | `mixed` | Showcase; see below | **9 / 3 failed, 5 retries** |
+
+`christmas-chaos` has fixed, reproducible results:
+
+| Gift | Injected fault | Outcome |
+| ---- | -------------- | ------- |
+| GIFT-002 Houston | `rate_limited` on attempts 1 and 2 | delivered after 2 retries |
+| GIFT-006 Austin | `timeout` (300 ms) on attempt 1 | delivered after 1 retry |
+| GIFT-009 Houston | `service_unavailable` on every attempt | failed after 2 retries |
+| GIFT-010 Chicago | Snowstorm arrives on Chicago's 3rd weather check | failed `unsafe_weather` |
+| GIFT-011 Austin | Drone stock set to 0 | failed `inventory_unavailable` (not retried) |
+| Dallas gifts | Weather service +250 ms | delivered (latency spike) |
+
+Totals: 12 planned, 9 delivered, 3 failed (75%), 17 delivery attempts,
+5 retries, 11 chaos injections. The mission takes about 1.6 s. A mission
+with failures exits with code `1`.
+
+Example output (abridged):
+
+```text
+🎅 Santa Mission Started — Scenario: christmas-chaos
+
+🎁 GIFT-002 → Houston → Bicycle (for Liam, high)
+  📦 Inventory: available
+  🌧 Weather: Rain
+  🚚 Attempt 1: rate_limited
+  🔄 Retry 1
+  🚚 Attempt 2: rate_limited
+  🔄 Retry 2
+  🚚 Attempt 3: delivered
+✅ GIFT-002 delivered after 2 retries
+
+🎁 GIFT-010 → Chicago → Sled (for Ethan, low)
+  📦 Inventory: available
+  ❄️ Weather: Snowstorm / unsafe — unsafe_weather
+  🚚 Delivery: skipped
+❌ GIFT-010 failed: unsafe_weather
+
+...
+
+🎅 Mission Complete
+
+Planned:           12
+Delivered:         9
+Failed:            3
+Success Rate:      75%
+
+Inventory Checks:  12
+Weather Checks:    12
+Delivery Attempts: 17
+Retries:           5
+Chaos Injections:  11
+Mission Duration:  1601.9 ms
+
+Failures:
+  inventory_unavailable  1
+  service_unavailable    1
+  unsafe_weather         1
+```
+
+`🐢` marks a service call slowed by injected latency.
+
+### Failure reasons and retries
+
+| Reason | Source | Retried? |
+| ------ | ------ | -------- |
+| `inventory_unavailable` | Inventory: item missing or out of stock | no |
+| `unsafe_weather` | Weather: city unsafe or unknown | no |
+| `delivery_error` | Delivery: permanent error | no |
+| `rate_limited` | Delivery: rate limit | yes |
+| `timeout` | Delivery: timed out | yes |
+| `service_unavailable` | Delivery: service down | yes |
+
+Retryable delivery failures are retried up to `max_retries` times (default 2)
+with a fixed delay (default 100 ms). Set `SANTA_MAX_RETRIES` and
+`SANTA_RETRY_DELAY_MS` to override. Reasons appear in the console summary,
+in span attributes (`failure.reason`, `gift.failure_reason`) and as the
+`reason` label on metrics.
+
+### Writing your own scenarios
+
+Scenarios live in [`data/chaos_scenarios.json`](data/chaos_scenarios.json),
+or in another file set with `SANTA_CHAOS_FILE`:
+
+```json
+"my-scenario": {
+  "description": "What it does",
+  "retry":     {"max_retries": 3, "delay_ms": 50},
+  "weather":   [{"city": "Austin", "condition": "Ice", "delivery_safe": false, "from_check": 2}],
+  "inventory": [{"item": "Sled", "stock": 0}],
+  "delivery":  [{"city": "Dallas", "reason": "rate_limited", "fail_attempts": 1},
+                {"gift_id": "GIFT-005", "reason": "timeout", "latency_ms": 200}],
+  "latency":   [{"service": "weather", "city": "Houston", "ms": 300}]
+}
+```
+
+For `delivery` rules, omit `fail_attempts` to fail every attempt. `latency`
+rules accept an optional `city` or `gift_id`. `from_check` delays a weather
+change until the Nth check for that city.
+
 ## Telemetry
 
 ### Traces (Tempo)
@@ -237,17 +365,22 @@ Sample requests live in [`data/gifts.json`](data/gifts.json). Each entry has:
 Each mission produces one trace:
 
 ```text
-santa.mission                     mission.gifts_planned, sandbox.runtime=docker-sandbox
-  ├── gift.process                gift.id, gift.recipient, gift.city, gift.item, gift.priority, gift.status
+santa.mission                     mission.gifts_planned, chaos.scenario, mission.retries, sandbox.runtime=docker-sandbox
+  ├── gift.process                gift.id, gift.recipient, gift.city, gift.item, gift.priority, gift.status,
+  │    │                          gift.attempts, gift.retries, gift.failure_reason
   │    ├── inventory.check        inventory.available, inventory.stock_remaining
   │    ├── weather.check          weather.condition, weather.temperature, weather.delivery_safe
-  │    └── delivery.execute       delivery.success, delivery.status
+  │    ├── delivery.execute       delivery.attempt=1, delivery.success, delivery.status, delivery.retryable
+  │    └── delivery.execute       delivery.attempt=2 ... (one span per retry attempt)
   ├── gift.process
   └── ...
 ```
 
 Every span also has `service.name` and a measured `duration.seconds`. Failed
-gifts and services get an error status. Only these explicit fields are
+spans have status `ERROR` with the failure reason as the status message and a
+`failure.reason` attribute. Spans affected by chaos have `chaos.injected=true`,
+`chaos.effects`, and a `chaos.injected` span event. Each retry adds a
+`delivery.retry` event to the gift span. Only these explicit fields are
 exported; environment variables and secrets are never added to telemetry.
 
 Find traces in Grafana (Explore → Tempo → Search, service `santa-agent`), or
@@ -262,7 +395,7 @@ curl -s "http://localhost:3200/api/traces/<traceID>"
 
 | Metric | Type | Labels |
 | ------ | ---- | ------ |
-| `santa_missions_total` | counter | `status` |
+| `santa_missions_total` | counter | `status`, `scenario` |
 | `santa_gifts_planned_total` | counter | |
 | `santa_gifts_delivered_total` | counter | `city` |
 | `santa_gifts_failed_total` | counter | `city`, `reason` |
@@ -270,7 +403,10 @@ curl -s "http://localhost:3200/api/traces/<traceID>"
 | `santa_weather_checks_total` | counter | `city`, `status` |
 | `santa_delivery_attempts_total` | counter | `city`, `status` |
 | `santa_service_failures_total` | counter | `service`, `city`, `reason` |
-| `santa_mission_duration_seconds` | histogram | `status` |
+| `santa_delivery_retries_total` | counter | `city`, `reason` |
+| `santa_gifts_retried_total` | counter | `city`, `outcome` |
+| `santa_chaos_injections_total` | counter | `service`, `city`, `reason` (`latency` or a failure reason) |
+| `santa_mission_duration_seconds` | histogram | `status`, `scenario` |
 | `santa_gift_duration_seconds` | histogram | `city`, `status` |
 | `santa_service_duration_seconds` | histogram | `service`, `status` |
 
@@ -287,6 +423,26 @@ sum by (service) (santa_service_duration_seconds_sum) / sum by (service) (santa_
 histogram_quantile(0.95, sum by (le) (rate(santa_gift_duration_seconds_bucket[5m])))
 ```
 
+Inspecting failures:
+
+```promql
+sum by (reason) (santa_gifts_failed_total)                 # failed gifts by reason
+sum by (service, reason) (santa_service_failures_total)    # negative service results
+sum by (reason) (santa_delivery_retries_total)             # retries by cause
+sum by (outcome) (santa_gifts_retried_total)               # did retries recover?
+sum by (service, reason) (santa_chaos_injections_total)    # what chaos injected
+max by (service) (santa_service_duration_seconds_sum / santa_service_duration_seconds_count)
+```
+
+In Tempo, open the latest `santa.mission` trace (Grafana → Explore → Tempo),
+or search with TraceQL:
+
+```text
+{ resource.service.name = "santa-agent" && status = error }
+{ name = "delivery.execute" && span.delivery.attempt > 1 }
+{ span.failure.reason = "rate_limited" }
+```
+
 Counters add up across runs. The collector keeps series available for 60
 minutes after the last run.
 
@@ -297,7 +453,9 @@ python3 scripts/verify_telemetry.py
 ```
 
 This prints the main Santa metrics from Prometheus and the latest mission trace
-hierarchy from Tempo. It exits non-zero if the trace is incomplete.
+hierarchy from Tempo. Failed and retried gifts are listed with their
+per-attempt spans, reasons and chaos effects. It exits non-zero if the trace
+is incomplete.
 
 ### Sandbox-to-host networking
 
@@ -334,11 +492,14 @@ To run without telemetry, set `SANTA_TELEMETRY_ENABLED=false` in `.env`.
 python3 -m unittest discover -s tests -t . -v        # or locally (Python 3.10+)
 ```
 
-The tests cover the services, mission totals, and telemetry: span hierarchy
-and attributes, metric values and labels, and graceful handling of export
-failures. Telemetry tests use in-memory exporters; no running collector,
-Prometheus or Tempo is needed. Locally they are skipped unless
-`requirements.txt` is installed.
+The tests cover the services, mission totals, telemetry (span hierarchy and
+attributes, metric values and labels, graceful handling of export failures)
+and chaos: every scenario's frozen results, retry success, retries running
+out, non-retryable failures, latency configuration, reason propagation,
+metrics, trace status and repeatability. Telemetry tests use in-memory
+exporters, and latency tests use a fake clock. No running collector,
+Prometheus or Tempo is needed. Locally, the telemetry tests are skipped
+unless `requirements.txt` is installed.
 
 ## Stop and clean up
 

@@ -78,6 +78,9 @@ class SantaMetrics:
         self.mission_duration = h("santa_mission_duration_seconds", unit="s", description="Mission duration")
         self.gift_duration = h("santa_gift_duration_seconds", unit="s", description="Per-gift processing duration")
         self.service_duration = h("santa_service_duration_seconds", unit="s", description="Service call duration")
+        self.delivery_retries = c("santa_delivery_retries_total", description="Delivery retries")
+        self.gifts_retried = c("santa_gifts_retried_total", description="Gifts that needed at least one retry")
+        self.chaos_injections = c("santa_chaos_injections_total", description="Chaos effects injected")
         self._service_counters = {
             "inventory": self.inventory_checks,
             "weather": self.weather_checks,
@@ -91,16 +94,24 @@ class SantaMetrics:
         if not ok:
             self.service_failures.add(1, {"service": service, "city": city, "reason": reason or "unknown"})
 
-    def record_gift(self, seconds: float, city: str, delivered: bool, reason: str | None) -> None:
+    def record_gift(self, seconds: float, city: str, delivered: bool, reason: str | None, retries: int = 0) -> None:
         status = "delivered" if delivered else "failed"
         self.gift_duration.record(seconds, {"city": city, "status": status})
         if delivered:
             self.gifts_delivered.add(1, {"city": city})
         else:
             self.gifts_failed.add(1, {"city": city, "reason": reason or "unknown"})
+        if retries:
+            self.gifts_retried.add(1, {"city": city, "outcome": status})
 
-    def record_mission(self, seconds: float, planned: int, failed: int) -> None:
+    def record_retry(self, city: str, reason: str | None) -> None:
+        self.delivery_retries.add(1, {"city": city, "reason": reason or "unknown"})
+
+    def record_chaos(self, service: str, effect: str, city: str) -> None:
+        self.chaos_injections.add(1, {"service": service, "reason": effect, "city": city})
+
+    def record_mission(self, seconds: float, planned: int, failed: int, scenario: str = "happy-path") -> None:
         status = "success" if failed == 0 else "partial"
-        self.missions.add(1, {"status": status})
+        self.missions.add(1, {"status": status, "scenario": scenario})
         self.gifts_planned.add(planned)
-        self.mission_duration.record(seconds, {"status": status})
+        self.mission_duration.record(seconds, {"status": status, "scenario": scenario})

@@ -20,6 +20,7 @@ class Step:
         self.ok = True
         self.reason: str | None = None
         self.seconds = 0.0
+        self.retries = 0
         self.values: dict[str, Any] = {}
 
     def set(self, **attrs: Any) -> None:
@@ -48,14 +49,20 @@ class NoopInstrumentation:
         finally:
             step.seconds = time.perf_counter() - start
 
-    def mission(self, planned: int):
+    def mission(self, planned: int, scenario: str = "happy-path"):
         return self._step()
 
     def gift(self, gift: Any):
         return self._step()
 
-    def service(self, service: str, operation: str, city: str):
+    def service(self, service: str, operation: str, city: str, attempt: int | None = None):
         return self._step()
+
+    def chaos(self, service: str, effect: str, city: str) -> None:
+        pass
+
+    def retry(self, city: str, reason: str | None) -> None:
+        pass
 
     def shutdown(self) -> dict:
         return {"traces": "disabled", "metrics": "disabled"}
@@ -86,11 +93,12 @@ class Instrumentation(NoopInstrumentation):
                     span.set_status(Status(StatusCode.ERROR, step.reason or "failed"))
 
     @contextmanager
-    def mission(self, planned: int) -> Iterator[Step]:
-        with self._span("santa.mission", {"mission.gifts_planned": planned}) as step:
+    def mission(self, planned: int, scenario: str = "happy-path") -> Iterator[Step]:
+        attrs = {"mission.gifts_planned": planned, "chaos.scenario": scenario}
+        with self._span("santa.mission", attrs) as step:
             yield step
         failed = int(step.values.get("mission.gifts_failed", 0))
-        self.metrics.record_mission(step.seconds, planned, failed)
+        self.metrics.record_mission(step.seconds, planned, failed, scenario)
 
     @contextmanager
     def gift(self, gift: Any) -> Iterator[Step]:
@@ -103,13 +111,28 @@ class Instrumentation(NoopInstrumentation):
         }
         with self._span("gift.process", attrs) as step:
             yield step
-        self.metrics.record_gift(step.seconds, gift.city, step.ok, step.reason)
+        self.metrics.record_gift(step.seconds, gift.city, step.ok, step.reason, step.retries)
 
     @contextmanager
-    def service(self, service: str, operation: str, city: str) -> Iterator[Step]:
-        with self._span(f"{service}.{operation}", {"santa.service": service, "gift.city": city}) as step:
+    def service(self, service: str, operation: str, city: str, attempt: int | None = None) -> Iterator[Step]:
+        attrs = {"santa.service": service, "gift.city": city}
+        if attempt is not None:
+            attrs["delivery.attempt"] = attempt
+        with self._span(f"{service}.{operation}", attrs) as step:
             yield step
         self.metrics.record_service(service, step.seconds, step.ok, city, step.reason)
+
+    def chaos(self, service: str, effect: str, city: str) -> None:
+        from opentelemetry import trace
+
+        trace.get_current_span().add_event("chaos.injected", {"chaos.service": service, "chaos.effect": effect})
+        self.metrics.record_chaos(service, effect, city)
+
+    def retry(self, city: str, reason: str | None) -> None:
+        from opentelemetry import trace
+
+        trace.get_current_span().add_event("delivery.retry", {"retry.reason": reason or "unknown"})
+        self.metrics.record_retry(city, reason)
 
     def shutdown(self) -> dict:
         return self._on_shutdown() if self._on_shutdown else {}

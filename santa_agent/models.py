@@ -55,7 +55,18 @@ class MissionSummary:
     inventory_checks: int = 0
     weather_checks: int = 0
     delivery_attempts: int = 0
-    failures: dict[str, str] = field(default_factory=dict)  # gift_id -> reason
+    retries: int = 0
+    gifts_retried: int = 0
+    chaos_injections: int = 0
+    scenario: str = "happy-path"
+    failures: dict[str, str] = field(default_factory=dict)  # gift_id -> reason code
+
+    @property
+    def failure_reasons(self) -> dict[str, int]:
+        counts: dict[str, int] = {}
+        for code in self.failures.values():
+            counts[code] = counts.get(code, 0) + 1
+        return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
     @property
     def success_rate(self) -> float:

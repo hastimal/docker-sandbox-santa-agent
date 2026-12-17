@@ -1,0 +1,63 @@
+{
+  "happy-path": {
+    "description": "No chaos. Every gift is delivered."
+  },
+
+  "snowstorm": {
+    "description": "A snowstorm makes Chicago unsafe for the whole night.",
+    "weather": [
+      {"city": "Chicago", "condition": "Snowstorm", "delivery_safe": false, "reason": "snowstorm: visibility near zero"}
+    ]
+  },
+
+  "toy-shortage": {
+    "description": "The workshop runs out of Drones and Guitars.",
+    "inventory": [
+      {"item": "Drone", "stock": 0},
+      {"item": "Guitar", "stock": 0}
+    ]
+  },
+
+  "delivery-outage": {
+    "description": "The Dallas delivery hub is down; retries cannot recover it.",
+    "delivery": [
+      {"city": "Dallas", "reason": "service_unavailable"}
+    ]
+  },
+
+  "rate-limit": {
+    "description": "The Houston delivery API rate-limits the first 2 attempts of every gift; retries recover.",
+    "delivery": [
+      {"city": "Houston", "reason": "rate_limited", "fail_attempts": 2}
+    ]
+  },
+
+  "slow-services": {
+    "description": "Slow dependencies: inventory +100 ms, Chicago weather +500 ms, one delivery +1000 ms.",
+    "latency": [
+      {"service": "inventory", "ms": 100},
+      {"service": "weather", "city": "Chicago", "ms": 500},
+      {"service": "delivery", "gift_id": "GIFT-001", "ms": 1000}
+    ]
+  },
+
+  "christmas-chaos": {
+    "description": "Showcase: late Chicago storm, Drone shortage, Houston outage, rate limits, a timeout and slow Dallas weather.",
+    "retry": {"max_retries": 2, "delay_ms": 100},
+    "weather": [
+      {"city": "Chicago", "condition": "Snowstorm", "delivery_safe": false,
+       "reason": "snowstorm rolled in", "from_check": 3}
+    ],
+    "inventory": [
+      {"item": "Drone", "stock": 0}
+    ],
+    "delivery": [
+      {"gift_id": "GIFT-002", "reason": "rate_limited", "fail_attempts": 2},
+      {"gift_id": "GIFT-006", "reason": "timeout", "fail_attempts": 1, "latency_ms": 300},
+      {"gift_id": "GIFT-009", "reason": "service_unavailable"}
+    ],
+    "latency": [
+      {"service": "weather", "city": "Dallas", "ms": 250}
+    ]
+  }
+}

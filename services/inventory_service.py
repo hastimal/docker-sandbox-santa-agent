@@ -6,6 +6,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from .reasons import INVENTORY_UNAVAILABLE
+
 
 @dataclass(frozen=True)
 class InventoryResult:
@@ -13,6 +15,8 @@ class InventoryResult:
     requested_item: str
     stock_remaining: int
     reason: str | None = None
+    code: str | None = None          # machine-readable failure reason
+    chaos: tuple[str, ...] = ()      # chaos injections applied to this call
 
 
 class InventoryService:
@@ -29,12 +33,15 @@ class InventoryService:
     def stock_of(self, item: str) -> int:
         return self._stock.get(item, 0)
 
-    def check(self, item: str) -> InventoryResult:
+    def set_stock(self, item: str, units: int) -> None:
+        self._stock[item] = int(units)
+
+    def check(self, item: str, city: str | None = None, gift_id: str | None = None) -> InventoryResult:
         """Check availability and reserve one unit if in stock."""
         if item not in self._stock:
-            return InventoryResult(False, item, 0, "item not carried in inventory")
+            return InventoryResult(False, item, 0, "item not carried in inventory", INVENTORY_UNAVAILABLE)
         remaining = self._stock[item]
         if remaining <= 0:
-            return InventoryResult(False, item, 0, "out of stock")
+            return InventoryResult(False, item, 0, "out of stock", INVENTORY_UNAVAILABLE)
         self._stock[item] = remaining - 1
         return InventoryResult(True, item, remaining - 1)
