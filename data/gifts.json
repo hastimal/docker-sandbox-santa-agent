@@ -1,0 +1,14 @@
+[
+  {"gift_id": "GIFT-001", "recipient": "Emma",   "city": "Austin",  "gift": "LEGO Set",         "priority": "high"},
+  {"gift_id": "GIFT-002", "recipient": "Liam",   "city": "Houston", "gift": "Bicycle",          "priority": "high"},
+  {"gift_id": "GIFT-003", "recipient": "Olivia", "city": "Dallas",  "gift": "Telescope",        "priority": "normal"},
+  {"gift_id": "GIFT-004", "recipient": "Noah",   "city": "Chicago", "gift": "Hockey Skates",    "priority": "normal"},
+  {"gift_id": "GIFT-005", "recipient": "Ava",    "city": "Houston", "gift": "Art Kit",          "priority": "low"},
+  {"gift_id": "GIFT-006", "recipient": "Mason",  "city": "Austin",  "gift": "Guitar",           "priority": "normal"},
+  {"gift_id": "GIFT-007", "recipient": "Sophia", "city": "Chicago", "gift": "Winter Coat",      "priority": "high"},
+  {"gift_id": "GIFT-008", "recipient": "Lucas",  "city": "Dallas",  "gift": "Robot Kit",        "priority": "high"},
+  {"gift_id": "GIFT-009", "recipient": "Mia",    "city": "Houston", "gift": "Science Book Set", "priority": "normal"},
+  {"gift_id": "GIFT-010", "recipient": "Ethan",  "city": "Chicago", "gift": "Sled",             "priority": "low"},
+  {"gift_id": "GIFT-011", "recipient": "Harper", "city": "Austin",  "gift": "Drone",            "priority": "low"},
+  {"gift_id": "GIFT-012", "recipient": "James",  "city": "Dallas",  "gift": "Board Game",       "priority": "normal"}
+]

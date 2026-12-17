@@ -7,8 +7,9 @@ An AI-agent demo where Santa plans Christmas deliveries inside a
 The agent workload runs isolated in the sandbox; observability tooling runs
 outside it.
 
-Currently included: a minimal Python runtime for the Santa agent, executed
-inside Docker Sandbox, with environment configuration passed in from `.env`.
+Currently included: a Santa mission workflow (load gift requests → plan
+deliveries → process each gift → mission summary) written in plain Python and
+executed inside Docker Sandbox, with configuration passed in from `.env`.
 
 ## Prerequisites
 
@@ -44,6 +45,7 @@ cp .env.example .env
 | `SANTA_AGENT_NAME` | `santa`       | Agent name, passed into the sandbox       |
 | `SANTA_ENV`        | `local`       | Environment label, passed into the sandbox |
 | `SANTA_LOG_LEVEL`  | `INFO`        | Log level, passed into the sandbox        |
+| `SANTA_GIFTS_FILE` | `data/gifts.json` | Gift requests file (optional, relative to repo root) |
 
 If `.env` is missing, the scripts create it from `.env.example`.
 
@@ -88,6 +90,50 @@ Run the runtime manually or open a shell:
 sbx exec --env-file .env santa-agent sh -c "cd \"$PWD\" && python3 -m santa_agent.runtime"
 sbx exec -it santa-agent bash
 ```
+
+## Run the Santa mission
+
+```bash
+./scripts/run_santa.sh
+```
+
+This starts the sandbox if needed and runs `python3 -m santa_agent` inside it.
+Gifts are delivered in priority order (`high`, `normal`, `low`). The command
+exits `0` when every gift is delivered and `1` if any delivery fails.
+
+Sample output (abridged):
+
+```text
+🎅 Santa Mission Started
+
+Gifts planned: 12
+
+🎁 GIFT-001 → Austin → LEGO Set (for Emma, high)
+✅ Delivered
+
+🎁 GIFT-002 → Houston → Bicycle (for Liam, high)
+✅ Delivered
+
+...
+
+🎅 Mission Complete
+
+Planned:   12
+Delivered: 12
+Failed:    0
+Success:   100%
+```
+
+### Gift requests
+
+Sample requests live in [`data/gifts.json`](data/gifts.json). Each entry has:
+
+```json
+{"gift_id": "GIFT-001", "recipient": "Emma", "city": "Austin", "gift": "LEGO Set", "priority": "high"}
+```
+
+`priority` is `high`, `normal` (default) or `low`. To use your own list, point
+`SANTA_GIFTS_FILE` in `.env` at a file inside the repository.
 
 ## Stop and clean up
 
