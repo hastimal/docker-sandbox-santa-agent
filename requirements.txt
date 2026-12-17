@@ -1,0 +1,5 @@
+# Santa agent runtime dependencies (installed inside the Docker Sandbox by
+# scripts/sandbox_start.sh). The mission runs without them, with telemetry off.
+opentelemetry-api==1.46.1
+opentelemetry-sdk==1.46.1
+opentelemetry-exporter-otlp-proto-http==1.46.1

@@ -16,6 +16,9 @@ source "${ENV_FILE}"
 set +a
 
 SANDBOX_NAME="${SANDBOX_NAME:-santa-agent}"
+# Virtualenv inside the sandbox (outside the shared workspace).
+SANDBOX_VENV="/home/agent/.venvs/santa-agent"
+OTLP_HTTP_PORT=4318
 
 if ! command -v sbx >/dev/null 2>&1; then
   echo "error: 'sbx' (Docker Sandboxes CLI) not found." >&2

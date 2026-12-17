@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from services import DeliveryService, InventoryService, WeatherService
+from telemetry import setup_telemetry
 
 from .coordinator import SantaCoordinator
 
@@ -19,12 +20,20 @@ def _path(env_key: str, default: str) -> Path:
 
 
 def main() -> int:
+    obs = setup_telemetry()
     coordinator = SantaCoordinator(
         inventory=InventoryService.from_file(_path("SANTA_INVENTORY_FILE", "data/inventory.json")),
         weather=WeatherService.from_file(_path("SANTA_WEATHER_FILE", "data/weather.json")),
         delivery=DeliveryService(),
+        instrumentation=obs,
     )
-    summary = coordinator.run(_path("SANTA_GIFTS_FILE", "data/gifts.json"))
+    try:
+        summary = coordinator.run(_path("SANTA_GIFTS_FILE", "data/gifts.json"))
+    finally:
+        status = obs.shutdown()
+    print("\nObservability:")
+    print(f"  Traces:  {status['traces']}")
+    print(f"  Metrics: {status['metrics']}")
     return 0 if summary.failed == 0 else 1
 
 

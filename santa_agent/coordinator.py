@@ -14,6 +14,7 @@ from services import (
     WeatherResult,
     WeatherService,
 )
+from telemetry import NoopInstrumentation
 
 from .loader import load_gifts
 from .models import GiftRequest, GiftStatus, MissionSummary
@@ -35,23 +36,42 @@ class SantaCoordinator:
         weather: WeatherService,
         delivery: DeliveryService,
         out: Callable[[str], None] = print,
+        instrumentation: NoopInstrumentation | None = None,
     ):
         self.inventory = inventory
         self.weather = weather
         self.delivery = delivery
         self.out = out
+        self.obs = instrumentation or NoopInstrumentation()
 
     def process(self, gift: GiftRequest, summary: MissionSummary) -> GiftOutcome:
         """Run one gift through inventory.check -> weather.check -> delivery.execute."""
-        inv = self.inventory.check(gift.gift)
-        summary.inventory_checks += 1
-        wx = self.weather.check(gift.city)
-        summary.weather_checks += 1
-        dlv = self.delivery.execute(gift, inv, wx)
-        summary.delivery_attempts += 1
+        with self.obs.gift(gift) as gift_step:
+            with self.obs.service("inventory", "check", gift.city) as s:
+                inv = self.inventory.check(gift.gift)
+                s.set(inventory__available=inv.available, inventory__stock_remaining=inv.stock_remaining,
+                      inventory__item=inv.requested_item)
+                s.result(inv.available, inv.reason)
+            summary.inventory_checks += 1
 
-        gift.status = GiftStatus.DELIVERED if dlv.success else GiftStatus.FAILED
-        gift.reason = dlv.reason
+            with self.obs.service("weather", "check", gift.city) as s:
+                wx = self.weather.check(gift.city)
+                s.set(weather__condition=wx.condition, weather__temperature=wx.temperature,
+                      weather__delivery_safe=wx.delivery_safe)
+                s.result(wx.delivery_safe, wx.reason)
+            summary.weather_checks += 1
+
+            with self.obs.service("delivery", "execute", gift.city) as s:
+                dlv = self.delivery.execute(gift, inv, wx)
+                s.set(delivery__success=dlv.success, delivery__status=dlv.delivery_status)
+                s.result(dlv.success, dlv.reason)
+            summary.delivery_attempts += 1
+
+            gift.status = GiftStatus.DELIVERED if dlv.success else GiftStatus.FAILED
+            gift.reason = dlv.reason
+            gift_step.set(gift__status=gift.status.value, gift__failure_reason=dlv.reason)
+            gift_step.result(dlv.success, dlv.reason)
+
         if dlv.success:
             summary.delivered += 1
         else:
@@ -76,9 +96,12 @@ class SantaCoordinator:
         summary = MissionSummary(planned=len(plan))
         self.out(f"Gifts planned: {summary.planned}\n")
 
-        for gift in plan:
-            self.out(f"🎁 {gift.gift_id} → {gift.city} → {gift.gift} (for {gift.recipient}, {gift.priority.value})\n")
-            self.report(self.process(gift, summary))
+        with self.obs.mission(summary.planned) as mission:
+            for gift in plan:
+                self.out(f"🎁 {gift.gift_id} → {gift.city} → {gift.gift} (for {gift.recipient}, {gift.priority.value})\n")
+                self.report(self.process(gift, summary))
+            mission.set(mission__gifts_delivered=summary.delivered, mission__gifts_failed=summary.failed)
+            mission.result(summary.failed == 0, f"{summary.failed} gifts failed" if summary.failed else None)
 
         self.out("🎅 Mission Complete\n")
         self.out(f"Planned:           {summary.planned}")
@@ -88,4 +111,5 @@ class SantaCoordinator:
         self.out(f"Inventory Checks:  {summary.inventory_checks}")
         self.out(f"Weather Checks:    {summary.weather_checks}")
         self.out(f"Delivery Attempts: {summary.delivery_attempts}")
+        self.out(f"Mission Duration:  {mission.seconds * 1000:.1f} ms")
         return summary

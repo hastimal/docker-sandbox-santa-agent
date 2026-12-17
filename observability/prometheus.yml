@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  # Santa metrics, received by the collector over OTLP and exposed on :8889.
+  - job_name: santa-agent
+    honor_labels: true
+    static_configs:
+      - targets: ["otel-collector:8889"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  - job_name: tempo
+    static_configs:
+      - targets: ["tempo:3200"]
