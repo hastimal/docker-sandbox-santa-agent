@@ -7,7 +7,9 @@ if sandbox_exists; then
   echo "Sandbox '${SANDBOX_NAME}' already exists."
 else
   echo "Creating sandbox '${SANDBOX_NAME}' with workspace ${REPO_ROOT}"
-  sbx create --name "${SANDBOX_NAME}" --env-file "${ENV_FILE}" shell "${REPO_ROOT}"
+  # .env is passed per command (sbx exec --env-file), not sandbox-wide: OTEL_* variables
+  # in the whole sandbox would make other processes in it export telemetry too.
+  sbx create --name "${SANDBOX_NAME}" shell "${REPO_ROOT}"
 fi
 
 # exec starts a stopped sandbox; this also confirms it is reachable.

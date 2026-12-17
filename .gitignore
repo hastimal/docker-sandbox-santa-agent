@@ -221,3 +221,11 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Santa demo: local state that must not be versioned
+.env
+.DS_Store
+*.swp
+santa-mission.*
+/tmp/
+docs/images/*.tmp.png

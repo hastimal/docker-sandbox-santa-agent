@@ -58,9 +58,12 @@ for q in QUERIES:
 print("\n== Tempo")
 end = int(time.time())
 search = get(f"{TEMPO}/api/search?" + urllib.parse.urlencode(
-    {"tags": "service.name=santa-agent", "start": end - 3600, "end": end, "limit": 5}))
+    {"q": '{ resource.service.name = "santa-agent" && name = "santa.mission" }',
+     "start": end - 3600, "end": end, "limit": 20}))
 traces = search.get("traces", [])
-print(f"traces found for service.name=santa-agent: {len(traces)}")
+since_ns = int(float(sys.argv[sys.argv.index("--since") + 1]) * 1e9) if "--since" in sys.argv else 0
+traces = [t for t in traces if int(t["startTimeUnixNano"]) >= since_ns]
+print(f"traces found for service.name=santa-agent: {len(traces)}" + (" (newer than --since)" if since_ns else ""))
 if not traces:
     sys.exit(1)
 latest = max(traces, key=lambda t: int(t["startTimeUnixNano"]))
