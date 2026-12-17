@@ -79,12 +79,97 @@ scripts create it from `.env.example`.
 ## Quick start
 
 ```bash
-./scripts/run_observability.sh   # start the collector, Prometheus, Tempo, Grafana
-./scripts/run_santa.sh           # run the Santa mission inside Docker Sandbox
+./scripts/run_observability.sh                    # collector, Prometheus, Tempo, Grafana
+./scripts/run_santa.sh --scenario christmas-chaos # run a chaos mission inside Docker Sandbox
 ```
 
-Then open Prometheus at http://localhost:9090 or Grafana at
-http://localhost:3000 (Explore → Tempo) to see the mission's metrics and trace.
+Then open **http://localhost:3000**. The **🎅 Santa Command Center**
+dashboard is Grafana's home page; no login is needed. It refreshes every 10
+seconds, so the mission appears a few seconds after it finishes.
+
+## Santa Command Center (Grafana)
+
+The dashboard is provisioned from
+[`observability/grafana/dashboards/santa-command-center.json`](observability/grafana/dashboards/santa-command-center.json),
+with the Prometheus and Tempo data sources from
+[`observability/grafana/provisioning/`](observability/grafana/provisioning/).
+Nothing needs to be set up by hand.
+
+| Section | Panels | What it shows |
+| ------- | ------ | ------------- |
+| 🎁 Mission | Scenario, Gifts Planned / Delivered / Failed, Success Rate, Retries, Mission Duration | The headline numbers for the mission |
+| 📦 Deliveries & failures | Delivery Outcomes, Failed Gifts by Reason, Failed Service Calls by Reason, Delivery Attempts & Retries | **Failed Gifts by Reason** counts each undelivered gift once (its final reason). **Failed Service Calls by Reason** counts every failed call, including delivery attempts that later succeeded on retry, so it is not a gift count. |
+| ⏱ Latency | Service Latency p50 / p95, Slowest Service Calls (avg by city), Gift Processing Latency | Per-call latency from the histograms. The slowest calls by service and city show injected delays first (e.g. `weather · Dallas`). |
+| 🌪 Chaos & cities | Chaos Injections, City Performance | What the scenario injected, by service and effect; delivered, failed and average gift latency per city |
+| 🔎 Traces & health | Recent Santa Missions, Failed & Retried Gifts (Tempo), Finding traces, 4 health stats | Clickable traces from Tempo, TraceQL examples, and whether the Santa metrics target, collector, Prometheus and Tempo are up |
+
+**Missions selector** (top left):
+
+- **Latest mission** (default) shows only the most recent run. Every run of
+  the agent is a separate OpenTelemetry service instance (the Prometheus
+  `instance` label), and the dashboard picks the one with the newest
+  `santa_mission_last_run_timestamp_seconds`. Earlier runs never mix into
+  the numbers.
+- **All missions (last hour)** adds up every run the collector still holds.
+  Mission Duration becomes the average per mission.
+
+Expected values after `./scripts/run_santa.sh --scenario christmas-chaos`:
+
+| Panel | Value |
+| ----- | ----- |
+| Scenario | `christmas-chaos` |
+| Planned / Delivered / Failed | 12 / 9 / 3 |
+| Success Rate | 75% |
+| Retries / Delivery attempts | 5 / 17 |
+| Mission Duration | about 1.6 s |
+| Failed Gifts by Reason | `inventory_unavailable` 1, `unsafe_weather` 1, `service_unavailable` 1 |
+| Chaos Injections | 11 in total: weather latency 3, service_unavailable 3, rate_limited 2, inventory_unavailable 1, timeout 1, unsafe_weather 1 |
+| Slowest Service Calls | `weather · Dallas` about 250 ms, `delivery · Austin` about 75 ms (the 300 ms timeout averaged over 4 attempts) |
+
+After `./scripts/run_santa.sh` (normal mode), the latest mission shows
+`happy-path`, 12 / 12 / 0, 100%, and no failures or chaos.
+
+### Find a failed gift in Tempo
+
+1. In **Failed & Retried Gifts (Tempo)**, find the gift (for example
+   `GIFT-009`, `service_unavailable`, 2 retries) and click its trace link.
+   Or click the Trace ID in **Recent Santa Missions**.
+2. The trace view opens with the mission's span tree. Failed spans have a
+   red error marker. Each delivery attempt is its own `delivery.execute` span
+   with `delivery.attempt`, `failure.reason` and `chaos.effects` attributes.
+3. From a span, the **Related metrics** links (Tempo → Prometheus) open the
+   delivered/failed counts and service latency for that span's city.
+
+You can also search in **Explore → Tempo → TraceQL**, for example
+`{ name = "gift.process" && status = error }` or
+`{ span.delivery.attempt > 1 }`.
+
+> [!NOTE]
+> The metrics do not carry exemplars, so there are no
+> click-through-from-a-graph-point links. Use the Tempo tables on the
+> dashboard, or the span → metrics links in the trace view.
+
+### Check the dashboard from the command line
+
+```bash
+python3 scripts/verify_dashboard.py         # latest mission
+python3 scripts/verify_dashboard.py --all   # all missions
+```
+
+This runs every dashboard panel's query through Grafana's API (and the Tempo
+panels' TraceQL through Tempo's API) and prints what each panel shows. It
+exits non-zero if any panel query fails.
+
+### Reset for a clean demo
+
+```bash
+./scripts/stop_observability.sh --volumes   # removes containers, stored traces and all metrics
+./scripts/run_observability.sh
+./scripts/run_santa.sh --scenario christmas-chaos
+```
+
+Prometheus and Grafana keep no state between restarts. Tempo's traces live
+in a volume, which `--volumes` deletes.
 
 ## Start the observability stack
 
@@ -93,7 +178,9 @@ http://localhost:3000 (Explore → Tempo) to see the mission's metrics and trace
 ```
 
 This runs `docker compose up -d` with [`compose.yaml`](compose.yaml) and waits
-until every service is ready.
+until every service, and the Santa Command Center dashboard, is ready.
+Grafana is set up for a local demo: anonymous access, with Explore allowed
+for the anonymous user. Don't expose it beyond your machine.
 
 | Service | URL / port | Purpose |
 | ------- | ---------- | ------- |
@@ -101,7 +188,8 @@ until every service is ready.
 | Collector metrics endpoint | http://localhost:8889/metrics | Santa metrics in Prometheus format |
 | Prometheus | http://localhost:9090 | Scrapes the collector; query Santa metrics |
 | Tempo | http://localhost:3200 | Stores traces; HTTP API |
-| Grafana | http://localhost:3000 | Explore Prometheus and Tempo (anonymous viewer access) |
+| Grafana | http://localhost:3000 | **🎅 Santa Command Center** dashboard (home page), Explore for Prometheus and Tempo |
+| Collector self-metrics | `8888` (internal) | Scraped by Prometheus for the health panel |
 
 Configuration files:
 [`telemetry/otel-collector-config.yaml`](telemetry/otel-collector-config.yaml),
@@ -408,7 +496,8 @@ curl -s "http://localhost:3200/api/traces/<traceID>"
 | `santa_chaos_injections_total` | counter | `service`, `city`, `reason` (`latency` or a failure reason) |
 | `santa_mission_duration_seconds` | histogram | `status`, `scenario` |
 | `santa_gift_duration_seconds` | histogram | `city`, `status` |
-| `santa_service_duration_seconds` | histogram | `service`, `status` |
+| `santa_service_duration_seconds` | histogram | `service`, `status`, `city` |
+| `santa_mission_last_run_timestamp_seconds` | gauge | `scenario`, `status` (one series per mission instance) |
 
 Durations are real elapsed time. Gift IDs and recipients only appear in
 traces, never as metric labels.
@@ -443,7 +532,11 @@ or search with TraceQL:
 { span.failure.reason = "rate_limited" }
 ```
 
-Counters add up across runs. The collector keeps series available for 60
+Each mission is its own service instance, so every run has its own series
+(`instance` label). Summing without a filter adds up all runs; to see one
+run, filter with
+`and on(instance) (santa_mission_last_run_timestamp_seconds == scalar(max(santa_mission_last_run_timestamp_seconds)))`,
+as the dashboard does. The collector keeps series available for 60
 minutes after the last run.
 
 ### Verify telemetry from the command line

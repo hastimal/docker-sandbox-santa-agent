@@ -6,6 +6,8 @@ gift IDs and recipients only appear in traces.
 
 from __future__ import annotations
 
+import time
+
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.metrics import Meter
 from opentelemetry.sdk.metrics import MeterProvider
@@ -81,6 +83,12 @@ class SantaMetrics:
         self.delivery_retries = c("santa_delivery_retries_total", description="Delivery retries")
         self.gifts_retried = c("santa_gifts_retried_total", description="Gifts that needed at least one retry")
         self.chaos_injections = c("santa_chaos_injections_total", description="Chaos effects injected")
+        # Each mission is its own OTel service instance (Prometheus `instance` label).
+        # This gauge marks when each instance finished, so dashboards can select
+        # the latest mission with `and on(instance)` instead of mixing runs.
+        self.mission_last_run = meter.create_gauge(
+            "santa_mission_last_run_timestamp_seconds", unit="s",
+            description="Unix time the mission finished (one series per mission instance)")
         self._service_counters = {
             "inventory": self.inventory_checks,
             "weather": self.weather_checks,
@@ -90,7 +98,7 @@ class SantaMetrics:
     def record_service(self, service: str, seconds: float, ok: bool, city: str, reason: str | None) -> None:
         status = "ok" if ok else "failed"
         self._service_counters[service].add(1, {"city": city, "status": status})
-        self.service_duration.record(seconds, {"service": service, "status": status})
+        self.service_duration.record(seconds, {"service": service, "status": status, "city": city})
         if not ok:
             self.service_failures.add(1, {"service": service, "city": city, "reason": reason or "unknown"})
 
@@ -115,3 +123,4 @@ class SantaMetrics:
         self.missions.add(1, {"status": status, "scenario": scenario})
         self.gifts_planned.add(planned)
         self.mission_duration.record(seconds, {"status": status, "scenario": scenario})
+        self.mission_last_run.set(time.time(), {"scenario": scenario, "status": status})

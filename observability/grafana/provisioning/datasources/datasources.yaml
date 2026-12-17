@@ -7,9 +7,30 @@ datasources:
     access: proxy
     url: http://prometheus:9090
     isDefault: true
+    jsonData:
+      timeInterval: 5s
 
   - name: Tempo
     uid: tempo
     type: tempo
     access: proxy
     url: http://tempo:3200
+    jsonData:
+      nodeGraph:
+        enabled: true
+      search:
+        hide: false
+      # From a span in the trace view, jump to the matching Santa metrics.
+      # gift.city on the span becomes the `city` label in the PromQL ($$ = literal $).
+      tracesToMetrics:
+        datasourceUid: prometheus
+        spanStartTimeShift: "-30m"
+        spanEndTimeShift: "30m"
+        tags:
+          - key: gift.city
+            value: city
+        queries:
+          - name: Gifts delivered / failed in this city
+            query: "sum by (city) (santa_gifts_delivered_total{$$__tags}) or sum by (city) (santa_gifts_failed_total{$$__tags})"
+          - name: Service latency in this city (avg)
+            query: "sum by (service) (santa_service_duration_seconds_sum{$$__tags}) / sum by (service) (santa_service_duration_seconds_count{$$__tags})"

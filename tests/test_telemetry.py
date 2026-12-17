@@ -158,6 +158,17 @@ class TracingTests(unittest.TestCase):
         self.assertTrue(self.status["traces"].startswith("enabled"))
         self.assertTrue(self.status["metrics"].startswith("enabled"))
 
+    def test_dashboard_support_metrics(self):
+        """The dashboard selects the latest mission by this gauge, and slow cities by `city`."""
+        import time
+
+        p = self.metrics.points()
+        (attrs, value, _), = p["santa_mission_last_run_timestamp_seconds"]
+        self.assertEqual(attrs, {"scenario": "happy-path", "status": "success"})
+        self.assertAlmostEqual(value, time.time(), delta=60)
+        cities = {a["city"] for a, _, _ in p["santa_service_duration_seconds"]}
+        self.assertEqual(cities, {"Austin", "Houston", "Dallas", "Chicago"})
+
 
 @unittest.skipUnless(HAVE_OTEL, "opentelemetry not installed")
 class FailureTelemetryTests(unittest.TestCase):

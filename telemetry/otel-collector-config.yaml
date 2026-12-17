@@ -29,6 +29,15 @@ extensions:
 
 service:
   extensions: [health_check]
+  # Collector self-metrics on :8888 (scraped by Prometheus as job "otel-collector").
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
   pipelines:
     traces:
       receivers: [otlp]
