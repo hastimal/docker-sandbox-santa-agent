@@ -26,6 +26,8 @@ and latency spike through OpenTelemetry, Prometheus, Tempo and a Grafana
   graceful behavior when telemetry is down.
 - **Prometheus, Tempo, Grafana**: a provisioned dashboard that opens as
   Grafana's home page, with trace drill-down.
+- **An interactive browser game**: press SPACE to deliver each gift. Every
+  press is one real gift processed in the sandbox.
 
 ## Architecture
 
@@ -206,6 +208,82 @@ Check a running demo at any time with:
 ./scripts/verify_demo.sh christmas-chaos    # also require the frozen values
 ```
 
+## Interactive Santa Game
+
+Press SPACE to deliver a gift. Every move is a real, instrumented operation
+running inside Docker Sandbox.
+
+```bash
+./scripts/run_game.sh --scenario christmas-chaos
+```
+
+Then open **http://localhost:8080**.
+
+![Santa game: rate-limited delivery](docs/images/game-retry.png)
+
+| Key | Action |
+| --- | ------ |
+| `SPACE` | Deliver the next gift (the first press starts the mission) |
+| `R` | Restart the mission |
+| `P` | Pause / resume |
+
+Pick a scenario in the selector (default `christmas-chaos`; `happy-path` and
+all other scenarios are available). Each SPACE press moves Santa to the next
+stop and asks the backend to process **one** gift. The animation then plays
+what really happened: 🎁 → 🏠 ✅, `429 RATE LIMITED` → 🔄 retry, `TIMEOUT`,
+❄️ `DELIVERY BLOCKED`, 📦 `EMPTY`, or `SERVICE UNAVAILABLE`.
+
+- **The game is only the visual layer.** Each gift goes through the same
+  coordinator, services, chaos injector, retry policy and telemetry as
+  `run_santa.sh`, running inside the Docker Sandbox.
+- **Operational Metrics** (delivered, failed, attempts, retries, success
+  rate, chaos events) come from the mission state returned by the sandbox.
+  The browser doesn't calculate them. Success rate is delivered out of the
+  gifts processed so far, and at the end it equals delivered / planned.
+- **Game Score** is just for fun (+10 delivered, −2 per retry, −10 failed;
+  christmas-chaos scores 50). It is not an operational metric.
+- After the last gift, the completion screen shows the frozen results
+  (12 / 9 / 3 / 75% / 17 attempts / 5 retries / 11 chaos injections), with
+  links to Grafana, Prometheus, Tempo and **this mission's trace**. Grafana
+  shows the same mission; it even updates while you play, because the game
+  pushes metrics every 5 seconds.
+
+```mermaid
+flowchart TB
+    browser["Browser game<br/>web/ (HTML, CSS, JS)"] -- "HTTP localhost:8080<br/>(sbx port publish)" --> api
+    subgraph sandbox["Docker Sandbox"]
+        api["Game API<br/>santa_agent.game_server"] --> mission["Santa mission (one gift per call)<br/>MissionSession → coordinator"]
+        mission --> svc["Inventory · Weather · Delivery · Chaos · Retries"]
+        mission --> otel_sdk["OpenTelemetry SDK"]
+    end
+    otel_sdk -- "OTLP host.docker.internal:4318" --> collector["OTel Collector"]
+    collector --> prom["Prometheus"] & tempo["Tempo"]
+    prom & tempo --> grafana["Grafana"]
+```
+
+The game server, API and mission all run **inside** the sandbox. The host only
+holds the `sbx exec` session that keeps the server attached (sandboxes stop
+when no session is attached) and the published port. Each mission is its own
+telemetry service instance with one `santa.mission` trace, exactly like a
+batch run. Its duration covers the time you spent playing.
+
+| Successful delivery | Snowstorm blocks a gift | Mission complete |
+| --- | --- | --- |
+| ![Successful delivery](docs/images/game-delivery.png) | ![Snowstorm](docs/images/game-storm.png) | ![Mission complete](docs/images/game-complete.png) |
+
+You can also play without a browser, with one API call per gift:
+
+```bash
+python3 scripts/play_game.py --scenario christmas-chaos
+```
+
+API (served from the sandbox on port 8080): `GET /api/scenarios`,
+`GET /api/mission/status`, `POST /api/mission/start {"scenario": "..."}`,
+`POST /api/mission/next`, `POST /api/mission/reset`.
+
+Stop the game with `./scripts/stop_game.sh`; `./scripts/stop_all.sh` stops
+it too. An unfinished mission is closed with status `aborted`.
+
 ## Santa Command Center
 
 Open **http://localhost:3000**. The **🎅 Santa Command Center** is the home
@@ -305,6 +383,7 @@ rules accept an optional `city` or `gift_id`.
 | Service | Address |
 | ------- | ------- |
 | Grafana (Santa Command Center) | http://localhost:3000 |
+| Santa game | http://localhost:8080 (published from the sandbox) |
 | Prometheus | http://localhost:9090 |
 | Tempo API | http://localhost:3200 |
 | OTLP gRPC | `localhost:4317` |
@@ -374,20 +453,26 @@ virtualenv inside the sandbox, not on your Mac.
 ## Testing
 
 ```bash
-./scripts/run_tests.sh                           # inside the sandbox: all tests
+./scripts/run_tests.sh                           # inside the sandbox: all Python tests, then frontend tests on the host (Node.js)
 python3 -m unittest discover -s tests -t . -v    # on the host; telemetry tests are skipped without the OpenTelemetry packages
+node --test web/tests/*.test.js                  # frontend game logic only
 ./scripts/sandbox_test.sh                        # sandbox runtime smoke test
 ```
 
 The tests cover the services, workflow totals, every chaos scenario's frozen
-results, retries, telemetry spans and metrics (with in-memory exporters), and
-static checks of the Grafana dashboard. None of them need a running stack.
+results, retries, telemetry spans and metrics (with in-memory exporters),
+static checks of the Grafana dashboard, incremental missions (every scenario
+matches batch mode), the game HTTP API (including input validation), and the
+frontend animation and score logic (using real API results). None of them
+need a running stack.
 
 ## Scripts
 
 | Script | Purpose |
 | ------ | ------- |
 | `run_all.sh [--scenario NAME] [--demo] [--skip-verify]` | Full demo in one command |
+| `run_game.sh [--scenario NAME]` / `stop_game.sh` | Interactive browser game on http://localhost:8080 |
+| `play_game.py [--scenario NAME] [--presses N]` | Play the game through its API (no browser) |
 | `run_demo.sh` | `run_all.sh --demo` (christmas-chaos plus summary) |
 | `verify_demo.sh [SCENARIO]` | Verify a running demo |
 | `stop_all.sh [--volumes \| --reset]` | Stop or reset everything |
@@ -417,9 +502,9 @@ metrics and Grafana state; stored traces are kept.
 ./scripts/stop_all.sh --reset
 ```
 
-This deletes the sandbox (its virtualenv and its network rules) and all
-observability containers and volumes, which is the right state for clean
-screenshots. Your `.env` and the downloaded Docker images are kept. Start
+This deletes the sandbox (its virtualenv, its network rules, the game server
+and its published port) and all observability containers and volumes, which
+is the right state for clean screenshots. Your `.env` and the downloaded Docker images are kept. Start
 again with `./scripts/run_all.sh`.
 
 ## Troubleshooting
@@ -429,7 +514,8 @@ again with `./scripts/run_all.sh`.
 | `not signed in to Docker` / preflight says not signed in | `sbx login` |
 | First sandbox asks for a network policy | Choose **Balanced**. Make sure the script isn't piped, so you can see the prompt. |
 | `Cannot connect to the Docker daemon` | Start Docker Desktop. |
-| Ports already in use | `./scripts/preflight.sh` shows which program holds each port (3000, 3200, 4317, 4318, 8889, 9090, 13133). Stop it, or change the host ports in `compose.yaml`. |
+| Ports already in use | `./scripts/preflight.sh` shows which program holds each port (3000, 3200, 4317, 4318, 8889, 9090, 13133). Stop it, or change the host ports in `compose.yaml`. The game needs 8080; `run_game.sh` names the program if it is taken. |
+| Game page says it cannot reach the API | Rerun `./scripts/run_game.sh`. The server log is `.santa-game.log`. |
 | Mission footer says `export failed` | Collector unreachable. Run `./scripts/run_observability.sh`, then `curl -s localhost:13133`. |
 | Still `export failed` with the stack up | Check the sandbox network rules: `sbx policy ls --wide \| grep 4318` should list **both** `host.docker.internal:4318` and `localhost:4318`, because the sandbox proxy checks host traffic as `localhost`. Rerun `./scripts/sandbox_start.sh` to add them. `sbx policy log santa-agent` shows blocked requests. |
 | Test from inside the sandbox | `sbx exec santa-agent curl -s -o /dev/null -w '%{http_code}\n' -X POST -H 'Content-Type: application/json' -d '{}' http://host.docker.internal:4318/v1/traces` should print `200`. |

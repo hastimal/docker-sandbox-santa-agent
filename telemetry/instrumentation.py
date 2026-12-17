@@ -21,6 +21,7 @@ class Step:
         self.reason: str | None = None
         self.seconds = 0.0
         self.retries = 0
+        self._start = time.perf_counter()
         self.values: dict[str, Any] = {}
 
     def set(self, **attrs: Any) -> None:
@@ -49,8 +50,33 @@ class NoopInstrumentation:
         finally:
             step.seconds = time.perf_counter() - start
 
-    def mission(self, planned: int, scenario: str = "happy-path"):
-        return self._step()
+    @contextmanager
+    def mission(self, planned: int, scenario: str = "happy-path") -> Iterator[Step]:
+        """Whole mission in one block (batch mode). Built on start/active/finish."""
+        step = self.start_mission(planned, scenario)
+        try:
+            with self.active(step):
+                yield step
+        finally:
+            self.finish_mission(step)
+
+    # Incremental missions (the game) keep the mission open across calls:
+    # start_mission() once, `with active(m):` around each gift, finish_mission() at the end.
+    def start_mission(self, planned: int, scenario: str = "happy-path", live: bool = False) -> Step:
+        step = Step()
+        step.values.update({"mission.gifts_planned": planned, "chaos.scenario": scenario})
+        step._start = time.perf_counter()
+        return step
+
+    @contextmanager
+    def active(self, mission: Step) -> Iterator[None]:
+        yield
+
+    def finish_mission(self, mission: Step) -> None:
+        mission.seconds = time.perf_counter() - mission._start
+
+    def trace_id(self, mission: Step) -> str | None:
+        return None
 
     def gift(self, gift: Any):
         return self._step()
@@ -62,6 +88,9 @@ class NoopInstrumentation:
         pass
 
     def retry(self, city: str, reason: str | None) -> None:
+        pass
+
+    def flush(self) -> None:
         pass
 
     def shutdown(self) -> dict:
@@ -92,13 +121,37 @@ class Instrumentation(NoopInstrumentation):
                 if not step.ok:
                     span.set_status(Status(StatusCode.ERROR, step.reason or "failed"))
 
+    def start_mission(self, planned: int, scenario: str = "happy-path", live: bool = False) -> Step:
+        attrs = {**self.base_attrs, "mission.gifts_planned": planned, "chaos.scenario": scenario}
+        step = Step(self.tracer.start_span("santa.mission", attributes=attrs))
+        step.values.update({"mission.gifts_planned": planned, "chaos.scenario": scenario})
+        step._start = time.perf_counter()
+        if live:
+            self.metrics.record_mission_started(scenario)
+        return step
+
     @contextmanager
-    def mission(self, planned: int, scenario: str = "happy-path") -> Iterator[Step]:
-        attrs = {"mission.gifts_planned": planned, "chaos.scenario": scenario}
-        with self._span("santa.mission", attrs) as step:
-            yield step
-        failed = int(step.values.get("mission.gifts_failed", 0))
-        self.metrics.record_mission(step.seconds, planned, failed, scenario)
+    def active(self, mission: Step) -> Iterator[None]:
+        from opentelemetry import trace
+
+        with trace.use_span(mission.span, end_on_exit=False):
+            yield
+
+    def finish_mission(self, mission: Step) -> None:
+        from opentelemetry.trace import Status, StatusCode
+
+        mission.seconds = time.perf_counter() - mission._start
+        span = mission.span
+        span.set_attribute("duration.seconds", mission.seconds)
+        if not mission.ok:
+            span.set_status(Status(StatusCode.ERROR, mission.reason or "failed"))
+        span.end()
+        failed = int(mission.values.get("mission.gifts_failed", 0))
+        self.metrics.record_mission(mission.seconds, int(mission.values["mission.gifts_planned"]), failed,
+                                    mission.values["chaos.scenario"], mission.values.get("mission.status"))
+
+    def trace_id(self, mission: Step) -> str | None:
+        return format(mission.span.get_span_context().trace_id, "032x")
 
     @contextmanager
     def gift(self, gift: Any) -> Iterator[Step]:

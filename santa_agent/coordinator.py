@@ -138,19 +138,43 @@ class SantaCoordinator:
             suffix = f" (after {o.retries} {plural})" if o.retries else ""
             self.out(f"❌ {o.gift.gift_id} failed: {o.delivery.code}{suffix}\n")
 
-    def run(self, gifts_file: str | Path) -> MissionSummary:
+    # A mission can run all at once (run) or one gift at a time (begin / step /
+    # finish), e.g. driven by the game. Both paths use the same code below.
+    def begin(self, gifts_file: str | Path, live: bool = False) -> "MissionRun":
         self.out("🎅 Santa Mission Started" + (f" — Scenario: {self.scenario}" if self.scenario != "happy-path" else "") + "\n")
         plan = plan_deliveries(load_gifts(gifts_file))
         summary = MissionSummary(planned=len(plan), scenario=self.scenario)
         self.out(f"Gifts planned: {summary.planned}\n")
+        mission = self.obs.start_mission(summary.planned, self.scenario, live=live)
+        return MissionRun(plan=plan, summary=summary, mission=mission)
 
-        with self.obs.mission(summary.planned, self.scenario) as mission:
-            for gift in plan:
-                self.out(f"🎁 {gift.gift_id} → {gift.city} → {gift.gift} (for {gift.recipient}, {gift.priority.value})")
-                self.report(self.process(gift, summary))
-            mission.set(mission__gifts_delivered=summary.delivered, mission__gifts_failed=summary.failed,
-                        mission__retries=summary.retries, mission__chaos_injections=summary.chaos_injections)
+    def step(self, run: "MissionRun") -> GiftOutcome:
+        """Process the next planned gift of an open mission."""
+        if run.done:
+            raise RuntimeError("mission has no gifts left")
+        gift = run.plan[run.index]
+        with self.obs.active(run.mission):
+            self.out(f"🎁 {gift.gift_id} → {gift.city} → {gift.gift} (for {gift.recipient}, {gift.priority.value})")
+            outcome = self.process(gift, run.summary)
+            self.report(outcome)
+        run.index += 1
+        return outcome
+
+    def finish(self, run: "MissionRun", status: str | None = None) -> MissionSummary:
+        """Close the mission span, record mission metrics and print the summary."""
+        if run.finished:
+            return run.summary
+        summary, mission = run.summary, run.mission
+        mission.set(mission__gifts_delivered=summary.delivered, mission__gifts_failed=summary.failed,
+                    mission__retries=summary.retries, mission__chaos_injections=summary.chaos_injections,
+                    mission__status=status)
+        if status == "aborted":
+            mission.result(False, f"aborted after {run.index} of {summary.planned} gifts")
+        else:
             mission.result(summary.failed == 0, f"{summary.failed} gifts failed" if summary.failed else None)
+        self.obs.finish_mission(mission)
+        run.finished = True
+        run.seconds = mission.seconds
 
         self.out("🎅 Mission Complete\n")
         self.out(f"Planned:           {summary.planned}")
@@ -169,3 +193,33 @@ class SantaCoordinator:
             for code, count in summary.failure_reasons.items():
                 self.out(f"  {code:<22} {count}")
         return summary
+
+    def run(self, gifts_file: str | Path) -> MissionSummary:
+        run = self.begin(gifts_file)
+        try:
+            while not run.done:
+                self.step(run)
+        finally:
+            if not run.finished and not run.done:
+                self.finish(run, status="aborted")
+        return self.finish(run)
+
+
+@dataclass
+class MissionRun:
+    """State of one mission: the plan, running totals and the open mission span."""
+
+    plan: list[GiftRequest]
+    summary: MissionSummary
+    mission: object
+    index: int = 0
+    finished: bool = False
+    seconds: float = 0.0
+
+    @property
+    def done(self) -> bool:
+        return self.index >= len(self.plan)
+
+    @property
+    def next_gift(self) -> GiftRequest | None:
+        return None if self.done else self.plan[self.index]

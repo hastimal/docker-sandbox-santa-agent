@@ -229,3 +229,7 @@ __marimo__/
 santa-mission.*
 /tmp/
 docs/images/*.tmp.png
+
+# Santa game server (host-side session tracking)
+.santa-game.pid
+.santa-game.log

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 from typing import Mapping
 
 from .instrumentation import Instrumentation, NoopInstrumentation
@@ -48,11 +49,15 @@ def setup_telemetry(
     runtime = env.get("SANTA_RUNTIME") or "local"
     resource = Resource.create({
         "service.name": env.get("OTEL_SERVICE_NAME") or "santa-agent",
+        # One instance per mission: dashboards tell missions apart by this id,
+        # including several missions played in one long-running game server.
+        "service.instance.id": str(uuid.uuid4()),
         "sandbox.runtime": runtime,
         "deployment.environment": env.get("SANTA_ENV") or "local",
     })
+    export_ms = int(env.get("SANTA_METRICS_EXPORT_INTERVAL_MS") or 60_000)
     tracer_provider, span_tracker = build_tracer_provider(resource, endpoint, timeout_s, span_exporter)
-    meter_provider, metric_tracker = build_meter_provider(resource, endpoint, timeout_s, metric_exporter)
+    meter_provider, metric_tracker = build_meter_provider(resource, endpoint, timeout_s, metric_exporter, export_ms)
 
     def shutdown() -> dict:
         for provider in (tracer_provider, meter_provider):
@@ -68,9 +73,19 @@ def setup_telemetry(
 
         return {"traces": state(span_tracker), "metrics": state(metric_tracker)}
 
-    return Instrumentation(
+    def flush() -> None:
+        """Push spans and metrics now (used by the game between gifts)."""
+        for provider in (tracer_provider, meter_provider):
+            try:
+                provider.force_flush(timeout_millis=int(timeout_s * 1000))
+            except Exception:
+                pass
+
+    instrumentation = Instrumentation(
         tracer=tracer_provider.get_tracer("santa_agent"),
         metrics=SantaMetrics(meter_provider.get_meter("santa_agent")),
         base_attrs={"service.name": resource.attributes["service.name"], "sandbox.runtime": runtime},
         on_shutdown=shutdown,
     )
+    instrumentation.flush = flush
+    return instrumentation

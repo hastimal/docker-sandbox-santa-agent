@@ -20,6 +20,11 @@ case "${1:-}" in
   *) echo "unknown argument: $1 (use --volumes or --reset)" >&2; exit 2 ;;
 esac
 
+echo "==> Santa game"
+if command -v sbx >/dev/null 2>&1; then
+  ./scripts/stop_game.sh
+fi
+
 echo "==> Docker Sandbox"
 if command -v sbx >/dev/null 2>&1; then
   if [[ "${mode}" == "reset" ]]; then

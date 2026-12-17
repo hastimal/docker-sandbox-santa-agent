@@ -5,21 +5,14 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from pathlib import Path
 
 from chaos import apply_chaos, load_scenarios, resolve_scenario_name, select_scenario
 from services import DeliveryService, InventoryService, WeatherService
 from telemetry import setup_telemetry
 
 from .coordinator import SantaCoordinator
+from .paths import repo_path
 from .retry import RetryPolicy
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
-
-
-def _path(env_key: str, default: str) -> Path:
-    value = Path(os.environ.get(env_key) or default)
-    return value if value.is_absolute() else REPO_ROOT / value
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -39,7 +32,7 @@ def list_scenarios(scenarios) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
-    scenarios = load_scenarios(_path("SANTA_CHAOS_FILE", "data/chaos_scenarios.json"))
+    scenarios = load_scenarios(repo_path("SANTA_CHAOS_FILE"))
     if args.list_scenarios:
         list_scenarios(scenarios)
         return 0
@@ -52,8 +45,8 @@ def main(argv: list[str] | None = None) -> int:
 
     inventory, weather, delivery = apply_chaos(
         scenario,
-        InventoryService.from_file(_path("SANTA_INVENTORY_FILE", "data/inventory.json")),
-        WeatherService.from_file(_path("SANTA_WEATHER_FILE", "data/weather.json")),
+        InventoryService.from_file(repo_path("SANTA_INVENTORY_FILE")),
+        WeatherService.from_file(repo_path("SANTA_WEATHER_FILE")),
         DeliveryService(),
     )
     obs = setup_telemetry()
@@ -62,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
         instrumentation=obs, retry=retry, scenario=scenario.name,
     )
     try:
-        summary = coordinator.run(_path("SANTA_GIFTS_FILE", "data/gifts.json"))
+        summary = coordinator.run(repo_path("SANTA_GIFTS_FILE"))
     finally:
         status = obs.shutdown()
     print("\nObservability:")

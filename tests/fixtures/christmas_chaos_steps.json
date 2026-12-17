@@ -1,0 +1,640 @@
+[
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-001",
+    "recipient": "Emma",
+    "city": "Austin",
+    "item": "LEGO Set",
+    "priority": "high"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 4,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Clear",
+    "temperature": 58,
+    "safe": true,
+    "code": null,
+    "chaos": []
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 0
+  },
+  "state": {
+   "processed": 1,
+   "delivered": 1,
+   "failed": 0,
+   "attempts": 1,
+   "retries": 0,
+   "chaos_injections": 0,
+   "success_rate": 100,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-002",
+    "recipient": "Liam",
+    "city": "Houston",
+    "item": "Bicycle",
+    "priority": "high"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 2,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Rain",
+    "temperature": 62,
+    "safe": true,
+    "code": null,
+    "chaos": []
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "rate_limited",
+     "success": false,
+     "code": "rate_limited",
+     "retryable": true,
+     "chaos": [
+      "rate_limited"
+     ]
+    },
+    {
+     "attempt": 2,
+     "status": "rate_limited",
+     "success": false,
+     "code": "rate_limited",
+     "retryable": true,
+     "chaos": [
+      "rate_limited"
+     ]
+    },
+    {
+     "attempt": 3,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 2
+  },
+  "state": {
+   "processed": 2,
+   "delivered": 2,
+   "failed": 0,
+   "attempts": 4,
+   "retries": 2,
+   "chaos_injections": 2,
+   "success_rate": 100,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-007",
+    "recipient": "Sophia",
+    "city": "Chicago",
+    "item": "Winter Coat",
+    "priority": "high"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 5,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Snow",
+    "temperature": 24,
+    "safe": true,
+    "code": null,
+    "chaos": []
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 0
+  },
+  "state": {
+   "processed": 3,
+   "delivered": 3,
+   "failed": 0,
+   "attempts": 5,
+   "retries": 2,
+   "chaos_injections": 2,
+   "success_rate": 100,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-008",
+    "recipient": "Lucas",
+    "city": "Dallas",
+    "item": "Robot Kit",
+    "priority": "high"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 2,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Windy",
+    "temperature": 49,
+    "safe": true,
+    "code": null,
+    "chaos": [
+     "latency"
+    ]
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 0
+  },
+  "state": {
+   "processed": 4,
+   "delivered": 4,
+   "failed": 0,
+   "attempts": 6,
+   "retries": 2,
+   "chaos_injections": 3,
+   "success_rate": 100,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-003",
+    "recipient": "Olivia",
+    "city": "Dallas",
+    "item": "Telescope",
+    "priority": "normal"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 1,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Windy",
+    "temperature": 49,
+    "safe": true,
+    "code": null,
+    "chaos": [
+     "latency"
+    ]
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 0
+  },
+  "state": {
+   "processed": 5,
+   "delivered": 5,
+   "failed": 0,
+   "attempts": 7,
+   "retries": 2,
+   "chaos_injections": 4,
+   "success_rate": 100,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-004",
+    "recipient": "Noah",
+    "city": "Chicago",
+    "item": "Hockey Skates",
+    "priority": "normal"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 1,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Snow",
+    "temperature": 24,
+    "safe": true,
+    "code": null,
+    "chaos": []
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 0
+  },
+  "state": {
+   "processed": 6,
+   "delivered": 6,
+   "failed": 0,
+   "attempts": 8,
+   "retries": 2,
+   "chaos_injections": 4,
+   "success_rate": 100,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-006",
+    "recipient": "Mason",
+    "city": "Austin",
+    "item": "Guitar",
+    "priority": "normal"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 1,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Clear",
+    "temperature": 58,
+    "safe": true,
+    "code": null,
+    "chaos": []
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "timeout",
+     "success": false,
+     "code": "timeout",
+     "retryable": true,
+     "chaos": [
+      "timeout"
+     ]
+    },
+    {
+     "attempt": 2,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 1
+  },
+  "state": {
+   "processed": 7,
+   "delivered": 7,
+   "failed": 0,
+   "attempts": 10,
+   "retries": 3,
+   "chaos_injections": 5,
+   "success_rate": 100,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-009",
+    "recipient": "Mia",
+    "city": "Houston",
+    "item": "Science Book Set",
+    "priority": "normal"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 3,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Rain",
+    "temperature": 62,
+    "safe": true,
+    "code": null,
+    "chaos": []
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "service_unavailable",
+     "success": false,
+     "code": "service_unavailable",
+     "retryable": true,
+     "chaos": [
+      "service_unavailable"
+     ]
+    },
+    {
+     "attempt": 2,
+     "status": "service_unavailable",
+     "success": false,
+     "code": "service_unavailable",
+     "retryable": true,
+     "chaos": [
+      "service_unavailable"
+     ]
+    },
+    {
+     "attempt": 3,
+     "status": "service_unavailable",
+     "success": false,
+     "code": "service_unavailable",
+     "retryable": true,
+     "chaos": [
+      "service_unavailable"
+     ]
+    }
+   ],
+   "delivered": false,
+   "reason": "service_unavailable",
+   "retries": 2
+  },
+  "state": {
+   "processed": 8,
+   "delivered": 7,
+   "failed": 1,
+   "attempts": 13,
+   "retries": 5,
+   "chaos_injections": 8,
+   "success_rate": 88,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-012",
+    "recipient": "James",
+    "city": "Dallas",
+    "item": "Board Game",
+    "priority": "normal"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 4,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Windy",
+    "temperature": 49,
+    "safe": true,
+    "code": null,
+    "chaos": [
+     "latency"
+    ]
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 0
+  },
+  "state": {
+   "processed": 9,
+   "delivered": 8,
+   "failed": 1,
+   "attempts": 14,
+   "retries": 5,
+   "chaos_injections": 9,
+   "success_rate": 89,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-005",
+    "recipient": "Ava",
+    "city": "Houston",
+    "item": "Art Kit",
+    "priority": "low"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 3,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Rain",
+    "temperature": 62,
+    "safe": true,
+    "code": null,
+    "chaos": []
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "delivered",
+     "success": true,
+     "code": null,
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": true,
+   "reason": null,
+   "retries": 0
+  },
+  "state": {
+   "processed": 10,
+   "delivered": 9,
+   "failed": 1,
+   "attempts": 15,
+   "retries": 5,
+   "chaos_injections": 9,
+   "success_rate": 90,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-010",
+    "recipient": "Ethan",
+    "city": "Chicago",
+    "item": "Sled",
+    "priority": "low"
+   },
+   "inventory": {
+    "available": true,
+    "stock_remaining": 2,
+    "code": null,
+    "chaos": []
+   },
+   "weather": {
+    "condition": "Snowstorm",
+    "temperature": 24,
+    "safe": false,
+    "code": "unsafe_weather",
+    "chaos": [
+     "unsafe_weather"
+    ]
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "skipped",
+     "success": false,
+     "code": "unsafe_weather",
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": false,
+   "reason": "unsafe_weather",
+   "retries": 0
+  },
+  "state": {
+   "processed": 11,
+   "delivered": 9,
+   "failed": 2,
+   "attempts": 16,
+   "retries": 5,
+   "chaos_injections": 10,
+   "success_rate": 82,
+   "done": false,
+   "scenario": "christmas-chaos"
+  }
+ },
+ {
+  "gift": {
+   "gift": {
+    "id": "GIFT-011",
+    "recipient": "Harper",
+    "city": "Austin",
+    "item": "Drone",
+    "priority": "low"
+   },
+   "inventory": {
+    "available": false,
+    "stock_remaining": 0,
+    "code": "inventory_unavailable",
+    "chaos": [
+     "inventory_unavailable"
+    ]
+   },
+   "weather": {
+    "condition": "Clear",
+    "temperature": 58,
+    "safe": true,
+    "code": null,
+    "chaos": []
+   },
+   "attempts": [
+    {
+     "attempt": 1,
+     "status": "skipped",
+     "success": false,
+     "code": "inventory_unavailable",
+     "retryable": false,
+     "chaos": []
+    }
+   ],
+   "delivered": false,
+   "reason": "inventory_unavailable",
+   "retries": 0
+  },
+  "state": {
+   "processed": 12,
+   "delivered": 9,
+   "failed": 3,
+   "attempts": 17,
+   "retries": 5,
+   "chaos_injections": 11,
+   "success_rate": 75,
+   "done": true,
+   "scenario": "christmas-chaos"
+  }
+ }
+]

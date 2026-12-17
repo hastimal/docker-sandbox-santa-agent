@@ -54,12 +54,13 @@ class TrackingMetricExporter(MetricExporter):
 
 
 def build_meter_provider(
-    resource: Resource, endpoint: str, timeout_s: float, exporter: MetricExporter | None = None
+    resource: Resource, endpoint: str, timeout_s: float, exporter: MetricExporter | None = None,
+    export_interval_ms: int = 60_000,
 ) -> tuple[MeterProvider, TrackingMetricExporter]:
     inner = exporter or OTLPMetricExporter(endpoint=f"{endpoint.rstrip('/')}/v1/metrics", timeout=timeout_s)
     tracking = TrackingMetricExporter(inner)
     # Long interval: a mission is short, and shutdown() flushes the final values.
-    reader = PeriodicExportingMetricReader(tracking, export_interval_millis=60_000)
+    reader = PeriodicExportingMetricReader(tracking, export_interval_millis=export_interval_ms)
     views = [View(instrument_name="santa_*_duration_seconds",
                   aggregation=ExplicitBucketHistogramAggregation(DURATION_BUCKETS))]
     return MeterProvider(resource=resource, metric_readers=[reader], views=views), tracking
@@ -118,8 +119,14 @@ class SantaMetrics:
     def record_chaos(self, service: str, effect: str, city: str) -> None:
         self.chaos_injections.add(1, {"service": service, "reason": effect, "city": city})
 
-    def record_mission(self, seconds: float, planned: int, failed: int, scenario: str = "happy-path") -> None:
-        status = "success" if failed == 0 else "partial"
+    def record_mission_started(self, scenario: str) -> None:
+        # Marks this instance as the newest mission as soon as it starts, so a
+        # mission played step by step (the game) shows up live as "Latest mission".
+        self.mission_last_run.set(time.time(), {"scenario": scenario, "status": "running"})
+
+    def record_mission(self, seconds: float, planned: int, failed: int, scenario: str = "happy-path",
+                       status: str | None = None) -> None:
+        status = status or ("success" if failed == 0 else "partial")
         self.missions.add(1, {"status": status, "scenario": scenario})
         self.gifts_planned.add(planned)
         self.mission_duration.record(seconds, {"status": status, "scenario": scenario})

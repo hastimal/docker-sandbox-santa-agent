@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>🎅 Santa Delivery Game</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>🎅 Santa Delivery</h1>
+    <div class="controls">
+      <label for="scenario">Scenario</label>
+      <select id="scenario"></select>
+      <button id="start" class="btn primary">Start mission</button>
+    </div>
+  </header>
+
+  <section class="hud">
+    <div class="card score-card">
+      <h2>🎮 Game Score</h2>
+      <div class="score" id="score">0</div>
+      <div class="hint">+10 delivered · −2 per retry · −10 failed</div>
+    </div>
+    <div class="card ops-card">
+      <h2>📊 Operational Metrics <span class="sub">live from the mission in Docker Sandbox</span></h2>
+      <div class="metrics">
+        <div><span>Delivered</span><b id="m-delivered">–</b></div>
+        <div><span>Failed</span><b id="m-failed">–</b></div>
+        <div><span>Attempts</span><b id="m-attempts">–</b></div>
+        <div><span>Retries</span><b id="m-retries">–</b></div>
+        <div><span>Success</span><b id="m-success">–</b></div>
+        <div><span>Chaos events</span><b id="m-chaos">–</b></div>
+      </div>
+    </div>
+    <div class="card now-card">
+      <h2>📍 Next stop</h2>
+      <div id="now" class="now">Pick a scenario and press <kbd>Start</kbd></div>
+    </div>
+  </section>
+
+  <main class="scene-wrap">
+    <div class="scene" id="scene">
+      <div class="sky"></div>
+      <div class="moon">🌙</div>
+      <div class="hills"></div>
+      <div class="snow" id="snow"></div>
+      <div class="world" id="world">
+        <div class="ground"></div>
+        <div class="stops" id="stops"></div>
+        <div class="santa" id="santa"><span class="sleigh">🛷</span><span class="claus">🎅</span></div>
+        <div class="package" id="package">🎁</div>
+      </div>
+      <div class="banner" id="banner"></div>
+      <div class="storm" id="storm">❄️ ❄️ ❄️ ❄️ ❄️ ❄️</div>
+      <div class="overlay" id="paused"><div>⏸ Paused<small>press P to resume</small></div></div>
+      <div class="overlay show" id="intro"><div>Press <kbd>SPACE</kbd> to deliver a gift<small>Every move is a real, instrumented operation running inside Docker Sandbox.</small></div></div>
+    </div>
+  </main>
+
+  <section class="bottom">
+    <div class="card log-card">
+      <h2>🧾 Mission log <span class="sub">output from the Santa coordinator in the sandbox</span></h2>
+      <pre id="log"></pre>
+    </div>
+    <div class="card keys-card">
+      <h2>⌨️ Controls</h2>
+      <p><kbd>SPACE</kbd> deliver next gift</p>
+      <p><kbd>R</kbd> restart mission</p>
+      <p><kbd>P</kbd> pause / resume</p>
+      <p class="links"><a href="http://localhost:3000" target="_blank" rel="noopener">Grafana</a> ·
+        <a href="http://localhost:9090" target="_blank" rel="noopener">Prometheus</a> ·
+        <a href="http://localhost:3200/api/search?q=%7Bname%3D%22santa.mission%22%7D" target="_blank" rel="noopener">Tempo</a></p>
+    </div>
+  </section>
+
+  <div class="modal" id="complete" hidden>
+    <div class="modal-card">
+      <h2 id="complete-title">🎄 CHRISTMAS MISSION COMPLETE</h2>
+      <table id="complete-table"></table>
+      <p class="final-score">Game Score <b id="complete-score">0</b></p>
+      <div class="actions">
+        <button class="btn primary" id="again">Run Again</button>
+        <a class="btn" href="http://localhost:3000" target="_blank" rel="noopener">Open Grafana</a>
+        <a class="btn" href="http://localhost:9090" target="_blank" rel="noopener">Open Prometheus</a>
+        <a class="btn" href="http://localhost:3200" target="_blank" rel="noopener">Open Tempo</a>
+        <a class="btn" id="trace-link" href="#" target="_blank" rel="noopener">This mission's trace</a>
+      </div>
+    </div>
+  </div>
+
+  <footer>Press <kbd>SPACE</kbd> to deliver a gift. Every move is a real instrumented operation running inside Docker Sandbox.</footer>
+
+  <script src="game-logic.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

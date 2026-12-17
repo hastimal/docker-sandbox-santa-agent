@@ -19,6 +19,10 @@ SANDBOX_NAME="${SANDBOX_NAME:-santa-agent}"
 # Virtualenv inside the sandbox (outside the shared workspace).
 SANDBOX_VENV="/home/agent/.venvs/santa-agent"
 OTLP_HTTP_PORT=4318
+# Interactive game server (runs inside the sandbox; port published to the host).
+GAME_PORT=8080
+GAME_LOG="${REPO_ROOT}/.santa-game.log"
+GAME_PIDFILE="${REPO_ROOT}/.santa-game.pid"
 
 if ! command -v sbx >/dev/null 2>&1; then
   echo "error: 'sbx' (Docker Sandboxes CLI) not found." >&2
