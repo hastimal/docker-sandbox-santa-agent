@@ -1,0 +1,6 @@
+{
+  "Austin":  {"condition": "Clear", "temperature_f": 58, "delivery_safe": true},
+  "Houston": {"condition": "Rain",  "temperature_f": 62, "delivery_safe": true},
+  "Dallas":  {"condition": "Windy", "temperature_f": 49, "delivery_safe": true},
+  "Chicago": {"condition": "Snow",  "temperature_f": 24, "delivery_safe": true}
+}

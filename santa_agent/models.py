@@ -48,18 +48,14 @@ class GiftRequest:
 
 
 @dataclass
-class DeliveryResult:
-    gift_id: str
-    success: bool
-    reason: str | None = None
-
-
-@dataclass
 class MissionSummary:
     planned: int = 0
     delivered: int = 0
     failed: int = 0
-    failures: list[DeliveryResult] = field(default_factory=list)
+    inventory_checks: int = 0
+    weather_checks: int = 0
+    delivery_attempts: int = 0
+    failures: dict[str, str] = field(default_factory=dict)  # gift_id -> reason
 
     @property
     def success_rate(self) -> float:

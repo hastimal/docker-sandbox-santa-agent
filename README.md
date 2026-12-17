@@ -7,9 +7,10 @@ An AI-agent demo where Santa plans Christmas deliveries inside a
 The agent workload runs isolated in the sandbox; observability tooling runs
 outside it.
 
-Currently included: a Santa mission workflow (load gift requests → plan
-deliveries → process each gift → mission summary) written in plain Python and
-executed inside Docker Sandbox, with configuration passed in from `.env`.
+Currently included: a Santa mission workflow written in plain Python that calls
+simulated inventory, weather and delivery services, executed inside Docker
+Sandbox with configuration passed in from `.env`. Behavior is deterministic:
+results depend only on the data files.
 
 ## Prerequisites
 
@@ -45,7 +46,12 @@ cp .env.example .env
 | `SANTA_AGENT_NAME` | `santa`       | Agent name, passed into the sandbox       |
 | `SANTA_ENV`        | `local`       | Environment label, passed into the sandbox |
 | `SANTA_LOG_LEVEL`  | `INFO`        | Log level, passed into the sandbox        |
-| `SANTA_GIFTS_FILE` | `data/gifts.json` | Gift requests file (optional, relative to repo root) |
+| `SANTA_GIFTS_FILE` | `data/gifts.json` | Gift requests file (optional) |
+| `SANTA_INVENTORY_FILE` | `data/inventory.json` | Inventory stock file (optional) |
+| `SANTA_WEATHER_FILE` | `data/weather.json` | City weather file (optional) |
+
+Data file paths are relative to the repository root and must live inside it
+(only the repository is mounted into the sandbox).
 
 If `.env` is missing, the scripts create it from `.env.example`.
 
@@ -98,8 +104,29 @@ sbx exec -it santa-agent bash
 ```
 
 This starts the sandbox if needed and runs `python3 -m santa_agent` inside it.
-Gifts are delivered in priority order (`high`, `normal`, `low`). The command
-exits `0` when every gift is delivered and `1` if any delivery fails.
+The command exits `0` when every gift is delivered and `1` if any delivery
+fails.
+
+### How a mission runs
+
+```text
+Santa Coordinator
+  → load gift requests and plan deliveries (priority: high, normal, low)
+  → for each gift:
+      Inventory Service  check stock and reserve one unit
+      Weather Service    check conditions in the destination city
+      Delivery Service   deliver, or skip if out of stock or unsafe weather
+  → mission summary
+```
+
+| Service | Code | Data | Result fields |
+| ------- | ---- | ---- | ------------- |
+| Inventory | [`services/inventory_service.py`](services/inventory_service.py) | [`data/inventory.json`](data/inventory.json) | `available`, `requested_item`, `stock_remaining`, `reason` |
+| Weather | [`services/weather_service.py`](services/weather_service.py) | [`data/weather.json`](data/weather.json) | `city`, `condition`, `temperature`, `delivery_safe`, `reason` |
+| Delivery | [`services/delivery_service.py`](services/delivery_service.py) | inventory + weather results | `success`, `gift_id`, `city`, `recipient`, `delivery_status`, `reason` |
+
+A gift fails when its item is missing or out of stock, or when its city is
+missing from the weather data or marked `"delivery_safe": false`.
 
 Sample output (abridged):
 
@@ -109,20 +136,43 @@ Sample output (abridged):
 Gifts planned: 12
 
 🎁 GIFT-001 → Austin → LEGO Set (for Emma, high)
-✅ Delivered
 
-🎁 GIFT-002 → Houston → Bicycle (for Liam, high)
-✅ Delivered
+  📦 Inventory: available
+  🌤  Weather: Clear
+  🚚 Delivery: delivered
+
+✅ GIFT-001 delivered
 
 ...
 
 🎅 Mission Complete
 
-Planned:   12
-Delivered: 12
-Failed:    0
-Success:   100%
+Planned:           12
+Delivered:         12
+Failed:            0
+Success Rate:      100%
+
+Inventory Checks:  12
+Weather Checks:    12
+Delivery Attempts: 12
 ```
+
+### Data files
+
+`data/inventory.json` maps item name to units in stock:
+
+```json
+{"LEGO Set": 5, "Bicycle": 3, "Coal": 0}
+```
+
+`data/weather.json` maps city to its conditions:
+
+```json
+{"Chicago": {"condition": "Snow", "temperature_f": 24, "delivery_safe": true}}
+```
+
+Set `"delivery_safe": false` (optionally with a `"reason"`) to block
+deliveries to a city.
 
 ### Gift requests
 
@@ -134,6 +184,16 @@ Sample requests live in [`data/gifts.json`](data/gifts.json). Each entry has:
 
 `priority` is `high`, `normal` (default) or `low`. To use your own list, point
 `SANTA_GIFTS_FILE` in `.env` at a file inside the repository.
+
+## Run the tests
+
+```bash
+./scripts/run_tests.sh                               # inside the sandbox
+python3 -m unittest discover -s tests -t . -v        # or locally (Python 3.10+)
+```
+
+The tests cover inventory and weather lookups, successful delivery, delivery
+failures from missing stock or unsafe weather, and mission summary totals.
 
 ## Stop and clean up
 
